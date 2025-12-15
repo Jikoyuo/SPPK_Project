@@ -2,16 +2,18 @@
 import React, { useMemo } from 'react';
 import {
     Box, Typography, Button, Paper, Container, Chip,
-    Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, List, ListItem, ListItemIcon, ListItemText
+    Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, List, ListItem, ListItemIcon, ListItemText, Divider
 } from '@mui/material';
 import {
-    LocationOn, ArrowBack, CheckCircle, Warning, Cancel, Lightbulb, Map as MapIcon, RateReview, AttachMoney
+    LocationOn, ArrowBack, CheckCircle, Warning, Cancel, Lightbulb, Map as MapIcon, RateReview, AttachMoney, TrendingUp, Close
 } from '@mui/icons-material';
+
+// --- INTERFACE (DARI FILE SEBELUMNYA) ---
 export interface AnalysisResult {
     recommendationStatus: 'Rekomendasi' | 'Alternatif' | 'Tidak Disarankan';
     populationDensity: string;
     competitorCount: number;
-    averageRent: string;
+    averageRent: string; // Sudah di format Rp XX / tahun
     shopType: string;
     radiusKm: number;
     aiExplanation: string[];
@@ -21,6 +23,7 @@ export interface AnalysisResult {
     sentimentScore: number;
     priceScore: number;
     ranking: number;
+    tags?: string[]; // Ditambahkan berdasarkan data response
 }
 
 export interface LocationItem {
@@ -28,11 +31,12 @@ export interface LocationItem {
     name: string;
     lat: number;
     lng: number;
-    sewa_cost: number;
+    sewa_cost: number; // Raw cost
     reviews: string[];
     analysis?: AnalysisResult;
 }
 
+// --- FUNGSI BANTUAN ---
 const getStatusProps = (status: 'Rekomendasi' | 'Alternatif' | 'Tidak Disarankan') => {
     switch (status) {
         case 'Rekomendasi':
@@ -46,11 +50,18 @@ const getStatusProps = (status: 'Rekomendasi' | 'Alternatif' | 'Tidak Disarankan
     }
 };
 
+const getScoreColor = (score: number) => {
+    if (score >= 0.8) return 'success';
+    if (score >= 0.5) return 'warning';
+    return 'error';
+};
+
 interface LocationAnalysisResultProps {
     locations: LocationItem[];
     onBack: () => void;
 }
 
+// --- KOMPONEN UTAMA ---
 const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locations, onBack }) => {
 
     const analyzedLocations = locations.filter(loc => loc.analysis);
@@ -62,73 +73,122 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
         return [...analyzed, ...unanalyzed];
     }, [locations]);
 
-    const renderAnalysisCell = (analysis: AnalysisResult | undefined) => {
+    const renderAnalysisCell = (loc: LocationItem) => {
+        const analysis = loc.analysis;
+
         if (!analysis) {
             return (
                 <>
                     <TableCell>Belum Dijalankan</TableCell>
-                    <TableCell colSpan={3}></TableCell>
-                    <TableCell></TableCell>
+                    <TableCell>-</TableCell>
+                    <TableCell>-</TableCell>
+                    <TableCell>-</TableCell>
                 </>
             );
         }
 
         const { color: statusColor, icon: StatusIcon } = getStatusProps(analysis.recommendationStatus);
 
+        // Map status props untuk Tooltip skor kriteria
+        const scoreProps = [
+            { label: 'Geografi (Geo)', score: analysis.geoScore, icon: <MapIcon />, tooltip: "Kepadatan Pesaing & Pendukung" },
+            { label: 'Sentimen', score: analysis.sentimentScore, icon: <RateReview />, tooltip: "Rata-rata rating ulasan di area sekitar" },
+            { label: 'Harga (Price)', score: analysis.priceScore, icon: <AttachMoney />, tooltip: "Nilai relatif harga sewa lokasi" },
+        ];
+
+
         return (
             <>
+                {/* Kolom Status & Final Score */}
                 <TableCell>
                     <Chip
                         label={analysis.recommendationStatus}
                         color={statusColor}
                         icon={StatusIcon}
-                        size="small"
+                        size="medium"
                         sx={{ fontWeight: 'bold' }}
                     />
+                    <Tooltip title={`Ranking ke-${analysis.ranking} dari ${analyzedLocations.length} lokasi.`}>
+                        <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 0.5 }}>
+                            Rank: #{analysis.ranking}
+                        </Typography>
+                    </Tooltip>
                     <Tooltip title="Nilai Akhir dari Model (0.000 - 1.000)">
-                        <Typography variant="caption" display="block" color="text.secondary" fontWeight="bold">
+                        <Typography variant="body1" display="block" color="primary.main" fontWeight="bold">
                             Score: {analysis.finalScore.toFixed(3)}
                         </Typography>
                     </Tooltip>
                 </TableCell>
 
+                {/* Kolom Skor Kriteria (Geo/Sentimen/Harga) */}
                 <TableCell>
                     <Box sx={{ mb: 1, p: 1, bgcolor: '#f3f4f6', borderRadius: 1 }}>
-                        <Typography variant="body2" fontWeight="bold" sx={{ mb: 0.5 }}>Detail Skor (0-1):</Typography>
+                        <Typography variant="body2" fontWeight="bold" sx={{ mb: 0.5 }}>Skor Kriteria (0-1):</Typography>
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                            <Box sx={{ flexBasis: 'calc(33.33% - 8px)', fontSize: '0.85rem', display: 'flex', alignItems: 'center' }}>
-                                <MapIcon fontSize="small" color="primary" sx={{ mr: 0.5 }} />Geo: {analysis.geoScore.toFixed(2)}
-                            </Box>
-                            <Box sx={{ flexBasis: 'calc(33.33% - 8px)', fontSize: '0.85rem', display: 'flex', alignItems: 'center' }}>
-                                <RateReview fontSize="small" color="secondary" sx={{ mr: 0.5 }} />Sent: {analysis.sentimentScore.toFixed(2)}
-                            </Box>
-                            <Box sx={{ flexBasis: 'calc(33.33% - 8px)', fontSize: '0.85rem', display: 'flex', alignItems: 'center' }}>
-                                <AttachMoney fontSize="small" color="error" sx={{ mr: 0.5 }} />Price: {analysis.priceScore.toFixed(2)}
-                            </Box>
+                            {scoreProps.map((item, i) => (
+                                <Tooltip key={i} title={`${item.label}: ${item.tooltip}`}>
+                                    <Box sx={{ flexBasis: 'calc(33.33% - 8px)', fontSize: '0.85rem', display: 'flex', alignItems: 'center' }}>
+                                        {React.cloneElement(item.icon, { fontSize: "inherit", color: getScoreColor(item.score) })}
+                                        <Typography variant="caption" fontWeight="medium" color="text.primary" sx={{ ml: 0.5 }}>
+                                            {item.label.substring(0, 3)}: {item.score.toFixed(2)}
+                                        </Typography>
+                                    </Box>
+                                </Tooltip>
+                            ))}
                         </Box>
                     </Box>
-                    <Typography variant="caption" display="block">
-                        Kepadatan Pendukung: {analysis.populationDensity} ({analysis.competitorCount})
+                    <Typography variant="caption" display="block" sx={{ mt: 1 }}>
+                        Kepadatan Pendukung: {analysis.populationDensity} ({analysis.competitorCount} Poin)
                     </Typography>
+                    {/* <Typography variant="caption" display="block">
+                        Jarak ke Pesaing Terdekat: {analysis.competitorCount > 0 ? `${(analysis.radiusKm).toFixed(2)} km` : 'N/A'} </Typography> */}
+
+                    {/* Tags Analisis (MENGGUNAKAN CHIP) */}
+                    {analysis.tags && analysis.tags.length > 0 && (
+                        <Box sx={{ mt: 2 }}>
+                            <Divider sx={{ mb: 1 }} />
+                            <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>Tags Analisis:</Typography>
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                                {analysis.tags.map((tag, index) => (
+                                    <Chip
+                                        key={index}
+                                        label={tag}
+                                        size="small"
+                                        color="default"
+                                        sx={{
+                                            backgroundColor: '#f1f5f9',
+                                            fontWeight: 'medium',
+                                            '& .MuiChip-label': { overflow: 'visible', whiteSpace: 'normal', textOverflow: 'clip' }
+                                        }}
+                                    />
+                                ))}
+                            </Box>
+                        </Box>
+                    )}
                 </TableCell>
 
-                {/* <TableCell>
-                    <Typography variant="body2" fontWeight="medium">{analysis.averageRent}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                        (Input Pengguna)
+                {/* Kolom Biaya Sewa (averageRent) */}
+                <TableCell>
+                    <Typography variant="body2" fontWeight="medium" color="error">
+                        {analysis.averageRent}
                     </Typography>
-                </TableCell> */}
+                    {/* <Typography variant="caption" color="text.secondary">
+                        (Input Anda)
+                    </Typography> */}
+                </TableCell>
 
+                {/* Kolom Analisa AI */}
                 <TableCell>
                     <Tooltip
                         title={
                             <List dense disablePadding sx={{ width: 300 }}>
-                                <Typography variant="subtitle2" sx={{ mb: 1, color: '#f97316' }}>Analisa Mendalam:</Typography>
+                                <Typography variant="subtitle2" sx={{ mb: 1, color: '#ffb74d' }}>Analisa Mendalam AI:</Typography>
                                 {analysis.aiExplanation.map((reason, i) => (
                                     <ListItem key={i} disablePadding sx={{ py: 0.5 }}>
                                         <ListItemIcon sx={{ minWidth: 25 }}>
                                             <Lightbulb sx={{ fontSize: 14, color: 'white' }} />
                                         </ListItemIcon>
+                                        {/* Reason sudah mencakup emoji Unicode seperti \u26a0\ufe0f */}
                                         <ListItemText primary={<Typography variant="caption" sx={{ color: 'white' }}>{reason}</Typography>} />
                                     </ListItem>
                                 ))}
@@ -140,6 +200,7 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
                             label="Lihat Analisa Detail"
                             size="small"
                             sx={{ cursor: 'pointer', bgcolor: '#4f46e5', color: 'white', fontWeight: 'bold' }}
+                            icon={<TrendingUp sx={{ color: 'white!important', fontSize: 16 }} />}
                         />
                     </Tooltip>
                 </TableCell>
@@ -166,18 +227,18 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
                     </Button>
 
                     <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>
-                        Tabel Rekapitulasi Hasil dar {locations.length} Lokasi Terpilih
+                        Tabel Rekapitulasi Hasil dari {locations.length} Lokasi Terpilih
                     </Typography>
                     <TableContainer component={Paper} elevation={3}>
-                        <Table sx={{ minWidth: 1000 }} aria-label="simple table">
+                        <Table sx={{ minWidth: 1200 }} aria-label="simple table">
                             <TableHead sx={{ bgcolor: '#f3f4f6' }}>
                                 <TableRow>
-                                    <TableCell sx={{ fontWeight: 'bold' }}>Rank</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold' }}>Nama Lokasi</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold' }}>Status & Final Score</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold' }}>Skor Kriteria (Geo/Sentimen/Harga)</TableCell>
-                                    {/* <TableCell sx={{ fontWeight: 'bold' }}>Biaya Sewa</TableCell> */}
-                                    <TableCell sx={{ fontWeight: 'bold' }}>Analisa</TableCell>
+                                    <TableCell sx={{ fontWeight: 'bold', width: '5%' }}>Rank</TableCell>
+                                    <TableCell sx={{ fontWeight: 'bold', width: '25%' }}>Nama Lokasi</TableCell>
+                                    <TableCell sx={{ fontWeight: 'bold', width: '15%' }}>Status & Final Score</TableCell>
+                                    <TableCell sx={{ fontWeight: 'bold', width: '35%' }}>Detail Geospasial & Kriteria</TableCell>
+                                    <TableCell sx={{ fontWeight: 'bold', width: '10%' }}>Biaya Sewa</TableCell>
+                                    <TableCell sx={{ fontWeight: 'bold', width: '10%' }}>Analisa</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -207,7 +268,7 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
                                                 {loc.name.substring(loc.name.split(',')[0].length + 2, 80)}...
                                             </Typography>
                                         </TableCell>
-                                        {renderAnalysisCell(loc.analysis)}
+                                        {renderAnalysisCell(loc)}
                                     </TableRow>
                                 ))}
                             </TableBody>

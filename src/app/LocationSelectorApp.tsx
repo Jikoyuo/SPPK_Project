@@ -1,6 +1,7 @@
 'use client'
 import React, { useState, useCallback, useMemo } from 'react';
-import ReactDOMServer from 'react-dom/server';
+import dynamic from 'next/dynamic';
+
 import {
     Box, Typography, Button, TextField, Chip, Paper, Alert,
     List, ListItem, ListItemText, ListItemIcon, CircularProgress,
@@ -9,15 +10,22 @@ import {
 import {
     LocationOn, Close as CloseIcon, Delete as DeleteIcon,
     Add as AddIcon, Search as SearchIcon, CheckCircle,
-    MyLocation, Explore, Map as MapIcon, ArrowForward, AttachMoney, RateReview, Store
+    Explore, Map as MapIcon, ArrowForward, Store
 } from '@mui/icons-material';
-import {
-    MapContainer, TileLayer, Marker, useMapEvents, useMap, Popup
-} from 'react-leaflet';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 
 import LocationAnalysisResult, { LocationItem, AnalysisResult } from './LocationAnalysisResult';
+
+const LeafletMapContainerDynamic = dynamic(
+    () => import('./LeafletMapContainer'),
+    {
+        ssr: false, loading: () => (
+            <Box sx={{ height: 380, display: 'flex', justifyContent: 'center', alignItems: 'center', bgcolor: '#f0f0f0', borderRadius: 2 }}>
+                <CircularProgress />
+                <Typography sx={{ ml: 2 }}>Memuat Peta...</Typography>
+            </Box>
+        )
+    }
+);
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
 const API_URL = 'http://localhost:5000/api/recommend';
@@ -41,87 +49,6 @@ interface FinalResultItem {
     Ranking: number;
 }
 
-const createCustomMUIIcon = (IconComponent: React.ElementType, color: string) => {
-    const iconHtml = ReactDOMServer.renderToString(
-        <Box sx={{ color: color, fontSize: '36px', transform: 'translateY(-30px)' }}>
-            <IconComponent fontSize="inherit" />
-        </Box>
-    );
-
-    return L.divIcon({
-        html: iconHtml,
-        className: 'leaflet-data-marker',
-        iconSize: [36, 36],
-        iconAnchor: [18, 36],
-        popupAnchor: [0, -36]
-    });
-};
-
-const selectedMUIIcon = createCustomMUIIcon(LocationOn, '#4f46e5');
-const recommendedMUIIcon = createCustomMUIIcon(CheckCircle, '#10b981');
-
-
-const GeoLocationController: React.FC<{ setMapCenter: React.Dispatch<React.SetStateAction<{ lat: number; lng: number; }>>, setMapZoom: React.Dispatch<React.SetStateAction<number>> }> = ({ setMapCenter, setMapZoom }) => {
-    const map = useMap();
-
-    const goToUserLocation = useCallback(() => {
-        map.locate({ setView: false, maxZoom: 16 }).on("locationfound", function (e) {
-            const newCenter = { lat: e.latlng.lat, lng: e.latlng.lng };
-            setMapCenter(newCenter);
-            setMapZoom(16);
-            map.flyTo(e.latlng, 16);
-        }).on("locationerror", function (e) {
-            alert(`Gagal menemukan lokasi Anda: ${e.message}. Pastikan GPS browser aktif.`);
-        });
-    }, [map, setMapCenter, setMapZoom]);
-
-    return (
-        <Tooltip title="Gunakan Lokasi Saya (GPS)" placement="left">
-            <IconButton
-                onClick={goToUserLocation}
-                sx={{
-                    position: 'absolute', top: 10, right: 10, zIndex: 1000,
-                    bgcolor: 'white', boxShadow: 3, '&:hover': { bgcolor: '#f0f0f0' }
-                }}
-            >
-                <MyLocation color="primary" />
-            </IconButton>
-        </Tooltip>
-    );
-};
-
-const LocationClickHandler: React.FC<{
-    onAddLocation: (loc: Omit<LocationItem, 'id' | 'sewa_cost' | 'reviews'> & { sewa_cost: number; reviews: string[] }) => void;
-    onError: (msg: string) => void;
-}> = ({ onAddLocation, onError }) => {
-    const map = useMapEvents({
-        async click(e) {
-            onError('');
-            const { lat, lng } = e.latlng;
-            map.getContainer().style.cursor = 'wait';
-
-            try {
-                const url = `${NOMINATIM_URL}/reverse?format=jsonv2&lat=${lat}&lon=${lng}&addressdetails=1`;
-                const response = await fetch(url);
-                const data = await response.json();
-
-                let name = data.display_name || `Lokasi Peta ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-
-                onAddLocation({ name: name, lat, lng, sewa_cost: 0, reviews: [] });
-
-            } catch (error) {
-                onError('Gagal mendapatkan nama lokasi (Reverse Geocoding). Ditambahkan dengan koordinat.');
-                onAddLocation({
-                    name: `Lokasi Peta ${lat.toFixed(6)}, ${lng.toFixed(6)}`,
-                    lat, lng, sewa_cost: 0, reviews: []
-                });
-            } finally {
-                map.getContainer().style.cursor = 'grab';
-            }
-        },
-    });
-    return null;
-}
 
 const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => void }> = ({ onAnalyze }) => {
     const [selectedLocations, setSelectedLocations] = useState<LocationItem[]>([]);
@@ -137,6 +64,10 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
         radiusKm: 3,
     });
     const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+    const formatSewaCost = useCallback((cost: number) => {
+        return `Rp ${cost.toLocaleString('id-ID')}`.replace(/,00$/, '');
+    }, []);
 
     const addLocation = useCallback((loc: Omit<LocationItem, 'id'>) => {
         setSelectedLocations(prev => {
@@ -162,7 +93,16 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
 
     const handleLocationChange = useCallback((id: number | string, field: keyof LocationItem, value: any) => {
         setSelectedLocations(prev =>
-            prev.map(loc => (loc.id === id ? { ...loc, [field]: value } : loc))
+            prev.map(loc => {
+                if (loc.id === id) {
+                    if (field === 'sewa_cost') {
+                        const numericValue = parseInt(String(value).replace(/[^0-9]/g, ''), 10) || 0;
+                        return { ...loc, [field]: numericValue };
+                    }
+                    return { ...loc, [field]: value };
+                }
+                return loc;
+            })
         );
     }, []);
 
@@ -212,6 +152,7 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
         } finally {
             setIsSearching(false);
         }
+
     }, [searchQuery]);
 
     const removeLocation = useCallback((id: number | string) => {
@@ -224,14 +165,24 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
             return;
         }
 
+        const unpricedLocations = selectedLocations.filter(loc => loc.sewa_cost === 0);
+        if (unpricedLocations.length > 0) {
+            const confirmRun = window.confirm(
+                `Ada ${unpricedLocations.length} lokasi dengan Harga Sewa 0. Ini dapat mempengaruhi skor. Lanjutkan analisis?`
+            );
+            if (!confirmRun) return;
+        }
+
+
         setIsAnalyzing(true);
         setError('');
 
-        const alternativesPayload: { [key: string]: { lat: number, lon: number } } = {};
+        const alternativesPayload: { [key: string]: { lat: number, lon: number, sewa_cost: number } } = {};
         selectedLocations.forEach(loc => {
             alternativesPayload[loc.id.toString()] = {
                 lat: loc.lat,
                 lon: loc.lng,
+                sewa_cost: loc.sewa_cost,
             };
         });
 
@@ -287,7 +238,7 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                             recommendationStatus: status,
                             populationDensity: popDensity,
                             competitorCount: apiResult.Data_Lapangan.support_count,
-                            averageRent: `Rp ${(loc.sewa_cost || 0).toLocaleString('id-ID')} / tahun`,
+                            averageRent: formatSewaCost(loc.sewa_cost),
                             shopType: shopTypeLabel,
                             radiusKm: analysisInput.radiusKm,
                             aiExplanation: apiResult.Analisa_AI,
@@ -312,79 +263,88 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
             setIsAnalyzing(false);
         }
 
-    }, [selectedLocations, analysisInput, onAnalyze]);
+    }, [selectedLocations, analysisInput, onAnalyze, formatSewaCost]);
 
-    const renderLeafletMap = useMemo(() => {
-        return (
-            <Box sx={{ position: 'relative', width: '100%', height: 380, borderRadius: 2, overflow: 'hidden', boxShadow: 3 }}>
-                <MapContainer
-                    key={`${mapCenter.lat}-${mapCenter.lng}-${mapZoom}`}
-                    center={[mapCenter.lat, mapCenter.lng]}
-                    zoom={mapZoom}
-                    scrollWheelZoom={true}
-                    style={{ height: '100%', width: '100%', zIndex: 1 }}
-                >
-                    <TileLayer
-                        attribution='&copy; <a href="http://osm.org/copyright">OpenStreetMap</a> contributors'
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                    />
+    const LocationCard: React.FC<{ location: LocationItem, index: number, onRemove: (id: number | string) => void }> = ({ location, index, onRemove }) => {
+        const [isEditing, setIsEditing] = useState(false);
+        const [tempCost, setTempCost] = useState(formatSewaCost(location.sewa_cost));
 
-                    <GeoLocationController setMapCenter={setMapCenter} setMapZoom={setMapZoom} />
-                    <LocationClickHandler onAddLocation={addLocation} onError={setError} />
+        const handleCostChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+            const rawValue = event.target.value;
+            const numericValue = rawValue.replace(/[^0-9]/g, '');
+            setTempCost(numericValue);
+        };
 
-                    {selectedLocations.map((loc) => (
-                        <Marker
-                            key={loc.id}
-                            position={[loc.lat, loc.lng]}
-                            icon={loc.analysis?.recommendationStatus === 'Rekomendasi' ? recommendedMUIIcon : selectedMUIIcon}
-                        >
-                            <Popup>
-                                <Typography variant="body2" fontWeight="bold" color="primary">{loc.name.split(',')[0]}</Typography>
-                                <Typography variant="caption" color="text.secondary">
-                                    Lat: {loc.lat.toFixed(6)}, Lng: {loc.lng.toFixed(6)}
-                                </Typography>
-                                {loc.analysis && (
-                                    <Box sx={{ mt: 1, p: 0.5, bgcolor: '#eef2ff', borderRadius: 0.5 }}>
-                                        <Typography variant="caption" fontWeight="bold" sx={{ color: '#4f46e5' }}>
-                                            Status: {loc.analysis.recommendationStatus}
-                                        </Typography>
-                                    </Box>
-                                )}
-                            </Popup>
-                        </Marker>
-                    ))}
-                </MapContainer>
-            </Box>
-        );
-    }, [selectedLocations, mapCenter, mapZoom, addLocation]);
+        const handleBlur = () => {
+            const costString = String(tempCost);
+            const rawNumericValue = costString.replace(/[^0-9]/g, '');
+            let finalCost = parseInt(rawNumericValue, 10) || 0;
 
+            handleLocationChange(location.id, 'sewa_cost', finalCost);
+            setTempCost(formatSewaCost(finalCost));
+            setIsEditing(false);
+        };
 
-    const LocationChip: React.FC<{ location: LocationItem, onRemove: (id: number | string) => void }> = ({ location, onRemove }) => {
-        const status = location.analysis?.recommendationStatus;
-        const colorMap: { [key: string]: string } = {
+        const handleFocus = () => {
+            setTempCost(location.sewa_cost.toString());
+            setIsEditing(true);
+        };
+
+        const chipColorMap: { [key: string]: string } = {
             'Rekomendasi': '#10b981',
             'Alternatif': '#f97316',
             'Tidak Disarankan': '#ef4444',
             'Default': '#4f46e5'
         };
-        const chipColor = status ? colorMap[status] : colorMap.Default;
+        const status = location.analysis?.recommendationStatus;
+        const chipColor = status ? chipColorMap[status] : chipColorMap.Default;
+
 
         return (
-            <Tooltip title={location.name} placement="top" arrow>
-                <Chip
-                    icon={status ? <CheckCircle sx={{ color: 'white!important' }} /> : <LocationOn sx={{ color: 'white!important' }} />}
-                    label={location.name.split(',')[0]}
-                    onDelete={() => onRemove(location.id)}
-                    variant="filled"
-                    deleteIcon={<CloseIcon sx={{ color: 'white!important' }} />}
-                    sx={{
-                        mr: 1.5, mb: 1, bgcolor: chipColor, color: 'white', fontWeight: 600,
-                        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-                        '&:hover': { bgcolor: chipColor.replace('5', '6').replace('4', '3').replace('0', '0') },
-                        maxWidth: '180px',
+            <Paper variant="outlined" sx={{ p: 2, position: 'relative', bgcolor: 'white' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
+                    <Box>
+                        <Typography variant="subtitle1" fontWeight="bold" sx={{ color: '#1f2937' }}>
+                            {index + 1}. {location.name.split(',')[0]}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                            {location.name}
+                        </Typography>
+                    </Box>
+                    <IconButton onClick={() => removeLocation(location.id)} size="small" sx={{ ml: 1 }}>
+                        <DeleteIcon color="error" fontSize="small" />
+                    </IconButton>
+                </Box>
+
+                <TextField
+                    label="Harga Sewa (Rp/tahun)"
+                    value={isEditing ? tempCost : formatSewaCost(location.sewa_cost)}
+                    onChange={handleCostChange}
+                    onBlur={handleBlur}
+                    onFocus={handleFocus}
+                    fullWidth
+                    size="small"
+                    margin="normal"
+                    type="text"
+                    InputProps={{
+                        startAdornment: <InputAdornment position="start">Rp</InputAdornment>,
+                        endAdornment: <InputAdornment position="end">/ tahun</InputAdornment>,
+                        inputMode: 'numeric'
                     }}
+                    helperText={location.sewa_cost === 0 ? "Wajib diisi untuk penilaian Price Value" : ""}
+                    error={location.sewa_cost === 0 && !isEditing}
                 />
-            </Tooltip>
+
+                {status && (
+                    <Chip
+                        icon={<CheckCircle sx={{ color: 'white!important' }} />}
+                        label={status}
+                        variant="filled"
+                        size="small"
+                        sx={{ mt: 1, bgcolor: chipColor, color: 'white', fontWeight: 600 }}
+                    />
+                )}
+            </Paper>
         );
     };
 
@@ -406,33 +366,23 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                         <Explore sx={{ mr: 1, color: '#f97316' }} />Tipe Bisnis
                     </Typography>
 
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            gap: 2,
-                            mb: 3,
-                            flexDirection: { xs: 'column', sm: 'row' }
-                        }}
-                    >
-                        <Box sx={{ flex: 1, minWidth: { sm: '48%' } }}>
-                            <TextField
-                                select
-                                label="Tipe Toko (Kriteria Bisnis)"
-                                value={analysisInput.shopType}
-                                onChange={(e) => setAnalysisInput(prev => ({ ...prev, shopType: e.target.value }))}
-                                fullWidth
-                                size="medium"
-                                disabled={isAnalyzing}
-                                InputProps={{ startAdornment: <Store sx={{ mr: 1, color: 'text.secondary' }} /> }}
-                            >
-                                {SHOP_TYPES.map((option) => (
-                                    <MenuItem key={option.value} value={option.value}>
-                                        {option.label}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
-                        </Box>
-
+                    <Box sx={{ flex: 1, minWidth: { sm: '48%' }, mb: 3 }}>
+                        <TextField
+                            select
+                            label="Tipe Toko (Kriteria Bisnis)"
+                            value={analysisInput.shopType}
+                            onChange={(e) => setAnalysisInput(prev => ({ ...prev, shopType: e.target.value }))}
+                            fullWidth
+                            size="medium"
+                            disabled={isAnalyzing}
+                            InputProps={{ startAdornment: <Store sx={{ mr: 1, color: 'text.secondary' }} /> }}
+                        >
+                            {SHOP_TYPES.map((option) => (
+                                <MenuItem key={option.value} value={option.value}>
+                                    {option.label}
+                                </MenuItem>
+                            ))}
+                        </TextField>
                     </Box>
 
                     <Divider sx={{ my: 4 }} />
@@ -480,7 +430,16 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                         </Paper>
                     )}
 
-                    {renderLeafletMap}
+                    <LeafletMapContainerDynamic
+                        mapCenter={mapCenter}
+                        mapZoom={mapZoom}
+                        selectedLocations={selectedLocations}
+                        setMapCenter={setMapCenter}
+                        setMapZoom={setMapZoom}
+                        onAddLocation={addLocation}
+                        onError={setError}
+                    />
+
                     {error && (<Alert severity="warning" sx={{ mt: 2 }} onClose={() => setError('')}>{error}</Alert>)}
 
                     <Divider sx={{ my: 4 }} />
@@ -489,7 +448,7 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                         <LocationOn sx={{ mr: 1, color: '#f97316' }} /> {selectedLocations.length} Lokasi Terpilih
                     </Typography>
 
-                    <Box sx={{ minHeight: 60, p: 2, border: '1px solid #e5e7eb', borderRadius: 1.5, mb: 3, bgcolor: '#fff' }}>
+                    <Box sx={{ minHeight: 60, p: 2, border: '1px solid #e5e7eb', borderRadius: 1.5, mb: 3, bgcolor: '#f9fafb' }}>
                         {selectedLocations.length === 0 ? (
                             <Typography color="text.secondary" fontStyle="italic">Klik di peta atau tambahkan dari hasil pencarian di atas.</Typography>
                         ) : (
@@ -510,16 +469,7 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                                             }
                                         }}
                                     >
-                                        <Paper variant="outlined" sx={{ p: 2, position: 'relative' }}>
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                                                <Typography variant="subtitle1" fontWeight="bold" color="#4f46e5">
-                                                    {index + 1}. {loc.name.split(',')[0]}
-                                                </Typography>
-                                                <IconButton onClick={() => removeLocation(loc.id)} size="small">
-                                                    <DeleteIcon color="error" fontSize="small" />
-                                                </IconButton>
-                                            </Box>
-                                        </Paper>
+                                        <LocationCard location={loc} index={index} onRemove={removeLocation} />
                                     </Box>
                                 ))}
                             </Box>
