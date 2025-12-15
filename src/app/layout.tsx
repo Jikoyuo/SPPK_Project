@@ -1,6 +1,6 @@
 // src/app/layout.tsx
 import ThemeRegistry from './ThemeRegistry';
-import 'leaflet/dist/leaflet.css'; // <<< PENTING: Import CSS Leaflet
+import 'leaflet/dist/leaflet.css';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
