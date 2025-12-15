@@ -31,7 +31,6 @@ const SHOP_TYPES = [
     { value: 'electronics', label: 'Toko Elektronik' },
 ];
 
-// Interface untuk memproses respons dari Backend
 interface FinalResultItem {
     id: string;
     Business_Type: string;
@@ -219,7 +218,6 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
         setSelectedLocations(prev => prev.filter(loc => loc.id !== id));
     }, []);
 
-    // --- PERUBAHAN KRITIS: Memperbaiki Payload Request API & Logika Penentuan Status ---
     const handleRunAnalysis = useCallback(async () => {
         if (selectedLocations.length === 0) {
             alert('Pilih minimal satu lokasi di peta terlebih dahulu!');
@@ -257,14 +255,9 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
 
             const apiResults: FinalResultItem[] = result.data;
 
-            // 1. Cari Skor Maksimum (Rank 1)
             const maxScore = apiResults.reduce((max, item) => Math.max(max, item.Final_Vi), 0);
-
-            // Ambang batas Gap
             const ABSOLUTE_GAP_THRESHOLD = 0.15;
             const RELATIVE_THRESHOLD_PERCENT = 0.8;
-
-            // 2. Tentukan status untuk setiap lokasi
             const updatedLocations = selectedLocations.map(loc => {
                 const apiResult = apiResults.find(item => item.id === loc.id.toString());
 
@@ -273,17 +266,14 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                     const currentScore = apiResult.Final_Vi;
 
                     if (apiResult.Ranking === 1) {
-                        // Rank 1 selalu Rekomendasi
                         status = 'Rekomendasi';
                     }
-                    // Logika Baru: Lokasi alternatif jika skornya dekat dengan Rank 1 (beda tipis)
                     else if (
-                        (maxScore - currentScore) <= ABSOLUTE_GAP_THRESHOLD || // Gap absolut kecil
-                        currentScore >= (maxScore * RELATIVE_THRESHOLD_PERCENT) // Atau relatif skornya tinggi
+                        (maxScore - currentScore) <= ABSOLUTE_GAP_THRESHOLD ||
+                        currentScore >= (maxScore * RELATIVE_THRESHOLD_PERCENT)
                     ) {
                         status = 'Alternatif';
                     }
-                    // Jika gapnya jauh, maka Tidak Disarankan
                     else {
                         status = 'Tidak Disarankan';
                     }
@@ -323,7 +313,6 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
         }
 
     }, [selectedLocations, analysisInput, onAnalyze]);
-    // --- AKHIR PERUBAHAN KRITIS ---
 
     const renderLeafletMap = useMemo(() => {
         return (
@@ -414,19 +403,17 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
 
                 <Box sx={{ p: 4 }}>
                     <Typography variant="h6" fontWeight="bold" sx={{ mb: 2, display: 'flex', alignItems: 'center', color: '#1f2937' }}>
-                        <Explore sx={{ mr: 1, color: '#f97316' }} /> 1. Parameter Bisnis
+                        <Explore sx={{ mr: 1, color: '#f97316' }} />Tipe Bisnis
                     </Typography>
 
-                    {/* Grid diganti dengan Flexbox */}
                     <Box
                         sx={{
                             display: 'flex',
                             gap: 2,
                             mb: 3,
-                            flexDirection: { xs: 'column', sm: 'row' } // Stack on small screens, side-by-side on large
+                            flexDirection: { xs: 'column', sm: 'row' }
                         }}
                     >
-                        {/* Item 1: Tipe Toko */}
                         <Box sx={{ flex: 1, minWidth: { sm: '48%' } }}>
                             <TextField
                                 select
@@ -446,26 +433,12 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                             </TextField>
                         </Box>
 
-                        {/* Item 2: Radius Analisis */}
-                        <Box sx={{ flex: 1, minWidth: { sm: '48%' } }}>
-                            <TextField
-                                label="Radius Analisis (KM)"
-                                type="number"
-                                value={analysisInput.radiusKm}
-                                onChange={(e) => setAnalysisInput(prev => ({ ...prev, radiusKm: parseInt(e.target.value) || 1 }))}
-                                inputProps={{ min: 1, max: 10 }}
-                                fullWidth
-                                size="medium"
-                                disabled={isAnalyzing}
-                                helperText="Area pencarian pesaing/pendukung di sekitar lokasi."
-                            />
-                        </Box>
                     </Box>
 
                     <Divider sx={{ my: 4 }} />
 
                     <Typography variant="h6" fontWeight="bold" sx={{ mb: 2, display: 'flex', alignItems: 'center', color: '#1f2937' }}>
-                        <SearchIcon sx={{ mr: 1, color: '#f97316' }} /> 2. Cari & Pilih Lokasi (Klik Peta atau Cari)
+                        <SearchIcon sx={{ mr: 1, color: '#f97316' }} />Cari & Pilih Lokasi
                     </Typography>
 
                     <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
@@ -473,7 +446,7 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                             fullWidth size="medium" value={searchQuery}
                             onChange={(e) => { setSearchQuery(e.target.value); setError(''); }}
                             onKeyPress={(e) => { if (e.key === 'Enter') searchNominatim(); }}
-                            label="Cari nama jalan/alamat (fokus Yogyakarta)" placeholder="Ex: Malioboro, Tugu Jogja" disabled={isSearching}
+                            label="Cari nama jalan/alamat" placeholder="Ex: Malioboro, Tugu Jogja" disabled={isSearching}
                             InputProps={{ startAdornment: <SearchIcon sx={{ color: '#4f46e5', mr: 1 }} /> }}
                         />
                         <Button
@@ -513,14 +486,13 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                     <Divider sx={{ my: 4 }} />
 
                     <Typography variant="h6" fontWeight="bold" sx={{ mb: 2, display: 'flex', alignItems: 'center', color: '#1f2937' }}>
-                        <LocationOn sx={{ mr: 1, color: '#f97316' }} /> 3. Data Alternatif Lokasi ({selectedLocations.length})
+                        <LocationOn sx={{ mr: 1, color: '#f97316' }} /> {selectedLocations.length} Lokasi Terpilih
                     </Typography>
 
                     <Box sx={{ minHeight: 60, p: 2, border: '1px solid #e5e7eb', borderRadius: 1.5, mb: 3, bgcolor: '#fff' }}>
                         {selectedLocations.length === 0 ? (
                             <Typography color="text.secondary" fontStyle="italic">Klik di peta atau tambahkan dari hasil pencarian di atas.</Typography>
                         ) : (
-                            // Grid diganti dengan Flexbox untuk daftar lokasi
                             <Box
                                 sx={{
                                     display: 'flex',
@@ -529,14 +501,13 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                                 }}
                             >
                                 {selectedLocations.map((loc, index) => (
-                                    // Item lokasi (sebelumnya Grid item xs=12 sm=6)
                                     <Box
                                         key={loc.id}
                                         sx={{
                                             width: {
                                                 xs: '100%',
                                                 sm: 'calc(50% - 8px)'
-                                            } // Membuat 2 kolom di layar sm ke atas
+                                            }
                                         }}
                                     >
                                         <Paper variant="outlined" sx={{ p: 2, position: 'relative' }}>
@@ -548,22 +519,6 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                                                     <DeleteIcon color="error" fontSize="small" />
                                                 </IconButton>
                                             </Box>
-
-                                            <Tooltip title={`Lat: ${loc.lat}, Lng: ${loc.lng}`}>
-                                                <TextField
-                                                    label="Biaya Sewa Tahunan (Rp)" fullWidth size="small" type="number"
-                                                    value={loc.sewa_cost} sx={{ mb: 1 }}
-                                                    onChange={(e) => handleLocationChange(loc.id, 'sewa_cost', parseInt(e.target.value) || 0)}
-                                                    InputProps={{ startAdornment: <InputAdornment position="start"><AttachMoney /></InputAdornment> }}
-                                                />
-                                            </Tooltip>
-                                            <TextField
-                                                label="Review Pelanggan (Pisahkan dengan baris baru)" fullWidth multiline rows={2} size="small"
-                                                value={loc.reviews.join('\n')}
-                                                onChange={(e) => handleLocationChange(loc.id, 'reviews', e.target.value.split('\n').filter(r => r.trim() !== ''))}
-                                                helperText="Masukkan review lokasi (opsional) untuk sentiment analysis."
-                                                InputProps={{ startAdornment: <InputAdornment position="start"><RateReview /></InputAdornment> }}
-                                            />
                                         </Paper>
                                     </Box>
                                 ))}
@@ -578,7 +533,7 @@ const LocationSelectorApp: React.FC<{ onAnalyze: (locations: LocationItem[]) => 
                         disabled={selectedLocations.length === 0 || isAnalyzing}
                         sx={{ bgcolor: '#f97316', '&:hover': { bgcolor: '#ea580c' }, fontWeight: 600, px: 3, py: 1.5 }}
                     >
-                        {isAnalyzing ? 'Memproses Analisis SPPK...' : `Jalankan Analisis SPPK pada ${selectedLocations.length} Lokasi`}
+                        {isAnalyzing ? 'Memproses Analisis...' : `Jalankan Analisis pada ${selectedLocations.length} Lokasi`}
                     </Button>
                 </Box>
             </Paper>

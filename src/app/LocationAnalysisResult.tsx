@@ -7,8 +7,6 @@ import {
 import {
     LocationOn, ArrowBack, CheckCircle, Warning, Cancel, Lightbulb, Map as MapIcon, RateReview, AttachMoney
 } from '@mui/icons-material';
-
-// --- DEFINISI TIPE DATA YANG DIPERLUKAN ---
 export interface AnalysisResult {
     recommendationStatus: 'Rekomendasi' | 'Alternatif' | 'Tidak Disarankan';
     populationDensity: string;
@@ -19,11 +17,10 @@ export interface AnalysisResult {
     aiExplanation: string[];
     finalScore: number;
 
-    // BARU: Skor Sub-Kriteria dari BE
     geoScore: number;
     sentimentScore: number;
     priceScore: number;
-    ranking: number; // Rank dari BE
+    ranking: number;
 }
 
 export interface LocationItem {
@@ -31,11 +28,10 @@ export interface LocationItem {
     name: string;
     lat: number;
     lng: number;
-    sewa_cost: number; // Kriteria input
-    reviews: string[]; // Kriteria input
+    sewa_cost: number;
+    reviews: string[];
     analysis?: AnalysisResult;
 }
-// ----------------------------
 
 const getStatusProps = (status: 'Rekomendasi' | 'Alternatif' | 'Tidak Disarankan') => {
     switch (status) {
@@ -59,7 +55,6 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
 
     const analyzedLocations = locations.filter(loc => loc.analysis);
 
-    // Mengurutkan berdasarkan Final_Vi (Highest first)
     const sortedLocations = useMemo(() => {
         const analyzed = locations.filter(loc => loc.analysis);
         analyzed.sort((a, b) => (b.analysis?.finalScore || 0) - (a.analysis?.finalScore || 0));
@@ -82,7 +77,6 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
 
         return (
             <>
-                {/* 1. Status Rekomendasi */}
                 <TableCell>
                     <Chip
                         label={analysis.recommendationStatus}
@@ -98,45 +92,38 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
                     </Tooltip>
                 </TableCell>
 
-                {/* 2. Detail Kriteria & Skor Sub-Kriteria (Mengganti Grid dengan Flexbox) */}
                 <TableCell>
                     <Box sx={{ mb: 1, p: 1, bgcolor: '#f3f4f6', borderRadius: 1 }}>
                         <Typography variant="body2" fontWeight="bold" sx={{ mb: 0.5 }}>Detail Skor (0-1):</Typography>
-                        {/* Flex Container untuk 3 Skor */}
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                            {/* Geo Score */}
                             <Box sx={{ flexBasis: 'calc(33.33% - 8px)', fontSize: '0.85rem', display: 'flex', alignItems: 'center' }}>
                                 <MapIcon fontSize="small" color="primary" sx={{ mr: 0.5 }} />Geo: {analysis.geoScore.toFixed(2)}
                             </Box>
-                            {/* Sentimen Score */}
                             <Box sx={{ flexBasis: 'calc(33.33% - 8px)', fontSize: '0.85rem', display: 'flex', alignItems: 'center' }}>
                                 <RateReview fontSize="small" color="secondary" sx={{ mr: 0.5 }} />Sent: {analysis.sentimentScore.toFixed(2)}
                             </Box>
-                            {/* Price Score */}
                             <Box sx={{ flexBasis: 'calc(33.33% - 8px)', fontSize: '0.85rem', display: 'flex', alignItems: 'center' }}>
                                 <AttachMoney fontSize="small" color="error" sx={{ mr: 0.5 }} />Price: {analysis.priceScore.toFixed(2)}
                             </Box>
                         </Box>
                     </Box>
                     <Typography variant="caption" display="block">
-                        **Kepadatan Pendukung:** {analysis.populationDensity} ({analysis.competitorCount})
+                        Kepadatan Pendukung: {analysis.populationDensity} ({analysis.competitorCount})
                     </Typography>
                 </TableCell>
 
-                {/* 3. Biaya Sewa */}
-                <TableCell>
+                {/* <TableCell>
                     <Typography variant="body2" fontWeight="medium">{analysis.averageRent}</Typography>
                     <Typography variant="caption" color="text.secondary">
                         (Input Pengguna)
                     </Typography>
-                </TableCell>
+                </TableCell> */}
 
-                {/* 4. Analisa AI */}
                 <TableCell>
                     <Tooltip
                         title={
                             <List dense disablePadding sx={{ width: 300 }}>
-                                <Typography variant="subtitle2" sx={{ mb: 1, color: '#f97316' }}>Analisa Mendalam AI:</Typography>
+                                <Typography variant="subtitle2" sx={{ mb: 1, color: '#f97316' }}>Analisa Mendalam:</Typography>
                                 {analysis.aiExplanation.map((reason, i) => (
                                     <ListItem key={i} disablePadding sx={{ py: 0.5 }}>
                                         <ListItemIcon sx={{ minWidth: 25 }}>
@@ -169,7 +156,7 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
                         <CheckCircle sx={{ mr: 1, fontSize: 32 }} /> Hasil Analisis Keputusan Lokasi
                     </Typography>
                     <Typography variant="subtitle1" sx={{ mt: 0.5, color: 'rgba(255, 255, 255, 0.9)' }}>
-                        Rekomendasi terbaik untuk Tipe Bisnis: **{analyzedLocations[0]?.analysis?.shopType || '—'}**
+                        Rekomendasi terbaik untuk Tipe Bisnis: {analyzedLocations[0]?.analysis?.shopType || '—'}
                     </Typography>
                 </Box>
 
@@ -179,7 +166,7 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
                     </Button>
 
                     <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>
-                        Tabel Rekapitulasi Hasil ({locations.length} Lokasi)
+                        Tabel Rekapitulasi Hasil dar {locations.length} Lokasi Terpilih
                     </Typography>
                     <TableContainer component={Paper} elevation={3}>
                         <Table sx={{ minWidth: 1000 }} aria-label="simple table">
@@ -189,8 +176,8 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
                                     <TableCell sx={{ fontWeight: 'bold' }}>Nama Lokasi</TableCell>
                                     <TableCell sx={{ fontWeight: 'bold' }}>Status & Final Score</TableCell>
                                     <TableCell sx={{ fontWeight: 'bold' }}>Skor Kriteria (Geo/Sentimen/Harga)</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold' }}>Biaya Sewa</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold' }}>Analisa AI</TableCell>
+                                    {/* <TableCell sx={{ fontWeight: 'bold' }}>Biaya Sewa</TableCell> */}
+                                    <TableCell sx={{ fontWeight: 'bold' }}>Analisa</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -206,7 +193,6 @@ const LocationAnalysisResult: React.FC<LocationAnalysisResultProps> = ({ locatio
                                     >
                                         <TableCell component="th" scope="row">
                                             <Chip
-                                                // Gunakan index+1 karena sudah diurutkan (Ranking)
                                                 label={loc.analysis ? `#${index + 1}` : '-'}
                                                 color={loc.analysis?.recommendationStatus === 'Rekomendasi' ? 'success' : 'default'}
                                                 size="medium"
